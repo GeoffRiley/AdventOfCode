@@ -33,13 +33,14 @@ class Grid:
             Grid: A new grid instance with the same grid contents and default
                 value as the original.
         """
-        ret = Grid()
+        ret = Grid(default=self.default)
         ret.grid = self.grid.copy()
         ret.default = self.default
+        ret._ranges = self._ranges.copy()
         return ret
 
     @staticmethod
-    def from_text(values) -> "Grid":
+    def from_text(values, default=0) -> "Grid":
         """
         Creates a Grid instance from text input, supporting single strings or
         multi-line text. The method populates the grid by converting input
@@ -53,7 +54,7 @@ class Grid:
             Grid: A new grid instance populated with characters from the input
             text.
         """
-        grid = Grid()
+        grid = Grid(default=default)
         if isinstance(values, str):
             values = values.split("\n") if "\n" in values else [values]
         for y, row in enumerate(values):
