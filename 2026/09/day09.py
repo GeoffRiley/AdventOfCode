@@ -4,6 +4,7 @@ Day 09: Peaceful Parlor
 """
 
 import itertools
+from collections import deque
 from textwrap import dedent
 
 from aoc.loader import LoaderLib
@@ -69,32 +70,35 @@ CONNECTED_TO_TILE = {
     CONNECTED_LEFT | CONNECTED_RIGHT: HORIZONTAL,
 }
 
+TILE_TO_CONNECTED = {tile: mask for mask, tile in CONNECTED_TO_TILE.items()}
+
 """
-Let's look at how the damaged traces can be determined based on the 
+Let's look at how the damaged traces can be determined based on the
 surrounding tiles.
 
-A damaged trace can be identified by examining the tiles around it. If a 
-damaged tile has obstructions or other tiles blocking certain directions, 
-it can only be a specific type of trace that connects in the remaining open 
+A damaged trace can be identified by examining the tiles around it. If a
+damaged tile has obstructions or other tiles blocking certain directions,
+it can only be a specific type of trace that connects in the remaining open
 directions.
 
-For example, if a damaged tile has an obstruction above it and to its left, it 
-must be a DOWN_RIGHT corner, since that is the only type of trace that 
-connects to the tiles below and to the right. Similarly, if a damaged tile has 
-obstructions above and below, it must be a HORIZONTAL trace.
+For example, if a damaged tile has an obstruction above it and to its left,
+it must be a DOWN_RIGHT corner, since that is the only type of trace that
+connects to the tiles below and to the right. Similarly, if a damaged tile
+has obstructions above and below, it must be a HORIZONTAL trace.
 
     ###
     #..
     #..
 
-Here, the damaged tile at the center has obstructions above and to the left, 
+Here, the damaged tile at the center has obstructions above and to the left,
 so it must be a DOWN_RIGHT corner.
 
-The obstruction need not be a physical obstruction; it can also be another 
+The obstruction need not be a physical obstruction; it can also be another
 trace that blocks the connection in that direction. For example, if there is a
-vertical trace to the left of the damaged tile, it blocks the connection in 
-that direction, just as if there were a physical obstruction there. Similarly, 
-a horizontal trace to the right would block the connection in that direction.
+vertical trace to the left of the damaged tile, it blocks the connection in
+that direction, just as if there were a physical obstruction there.
+Similarly, a horizontal trace to the right would block the connection in that
+direction.
 
 The following table summarizes the blocked directions for each type of tile:
 
@@ -110,7 +114,15 @@ directions that are blocked around it.
 """
 
 
-def determine_tile(directions: int, blocked_flag: bool = True) -> int:
+def possible_tiles(required: int, blocked: int) -> set[str]:
+    return {
+        tile
+        for mask, tile in CONNECTED_TO_TILE.items()
+        if (mask & required) == required and (mask & blocked) == 0
+    }
+
+
+def determine_tile(directions: int, blocked_flag: bool = True) -> str | None:
     """
     Determine the type of tile based on the directions and whether they are
     blocked.
@@ -121,7 +133,7 @@ def determine_tile(directions: int, blocked_flag: bool = True) -> int:
             directions.
 
     Returns:
-        int: The corresponding tile type.
+        str|None: The corresponding tile type, or None if not found.
     """
     if blocked_flag:
         return BLOCKED_TO_TILE.get(directions & 0b1111)
@@ -129,7 +141,7 @@ def determine_tile(directions: int, blocked_flag: bool = True) -> int:
         return CONNECTED_TO_TILE.get(directions & 0b1111)
 
 
-def study_grid_tile(grid: Grid, x, y) -> int:
+def study_grid_tile(grid: Grid, x, y) -> str | None:
     """
     Study the tile at the given coordinates in the grid and determine its type.
 
@@ -139,21 +151,26 @@ def study_grid_tile(grid: Grid, x, y) -> int:
         y (int): The y-coordinate of the tile.
 
     Returns:
-        int: The determined tile type.
+        str|None: The determined tile type, or None if not found.
     """
-    blocked_directions = 0
-    if grid[x, y - 1] in ("#", "-", "L", "J"):
-        blocked_directions |= BLOCKED_UP
-    if grid[x, y + 1] in ("#", "-", "F", "7"):
-        blocked_directions |= BLOCKED_DOWN
-    if grid[x - 1, y] in ("#", "|", "7", "J"):
-        blocked_directions |= BLOCKED_LEFT
-    if grid[x + 1, y] in ("#", "|", "F", "L"):
-        blocked_directions |= BLOCKED_RIGHT
+    blocked_directions = get_blocked_directions(grid, x, y)
     return determine_tile(blocked_directions, blocked_flag=True)
 
 
-def connect_directions(grid: Grid, x, y) -> str:
+def get_blocked_directions(grid, x, y):
+    blocked_directions = 0
+    if grid[x, y - 1] in (OBSTRUCTION, HORIZONTAL, UP_RIGHT, UP_LEFT):
+        blocked_directions |= BLOCKED_UP
+    if grid[x, y + 1] in (OBSTRUCTION, HORIZONTAL, DOWN_RIGHT, DOWN_LEFT):
+        blocked_directions |= BLOCKED_DOWN
+    if grid[x - 1, y] in (OBSTRUCTION, VERTICAL, DOWN_LEFT, UP_LEFT):
+        blocked_directions |= BLOCKED_LEFT
+    if grid[x + 1, y] in (OBSTRUCTION, VERTICAL, DOWN_RIGHT, UP_RIGHT):
+        blocked_directions |= BLOCKED_RIGHT
+    return blocked_directions
+
+
+def connect_directions(grid: Grid, x, y) -> str | None:
     """
     Check if two directions around a damaged tile can form a valid trace.
 
@@ -163,19 +180,25 @@ def connect_directions(grid: Grid, x, y) -> str:
         y (int): The y-coordinate of the tile.
 
     Returns:
-        str: The character representing the valid trace if found, else None.
+        str|None: The character representing the valid trace if found,
+            else None.
     """
     # Check surrounding tiles and determine the correct trace.
-    connected_directions = 0
-    if grid[x, y - 1] in ("|", "F", "7"):
-        connected_directions |= CONNECTED_UP
-    if grid[x, y + 1] in ("|", "J", "L"):
-        connected_directions |= CONNECTED_DOWN
-    if grid[x - 1, y] in ("-", "F", "L"):
-        connected_directions |= CONNECTED_LEFT
-    if grid[x + 1, y] in ("-", "7", "J"):
-        connected_directions |= CONNECTED_RIGHT
+    connected_directions = get_connected_directions(grid, x, y)
     return determine_tile(connected_directions, blocked_flag=False)
+
+
+def get_connected_directions(grid, x, y):
+    connected_directions = 0
+    if grid[x, y - 1] in (VERTICAL, DOWN_RIGHT, DOWN_LEFT):
+        connected_directions |= CONNECTED_UP
+    if grid[x, y + 1] in (VERTICAL, UP_RIGHT, UP_LEFT):
+        connected_directions |= CONNECTED_DOWN
+    if grid[x - 1, y] in (HORIZONTAL, DOWN_RIGHT, UP_RIGHT):
+        connected_directions |= CONNECTED_LEFT
+    if grid[x + 1, y] in (HORIZONTAL, DOWN_LEFT, UP_LEFT):
+        connected_directions |= CONNECTED_RIGHT
+    return connected_directions
 
 
 def calculate_print_time(tile: str, x: int, y: int) -> int:
@@ -229,21 +252,202 @@ def do_repair_scan(grid: Grid) -> bool:
     return updated
 
 
+def select_possible_tiles(grid, x, y):
+    blocked_directions = get_blocked_directions(grid, x, y)
+    connected_directions = get_connected_directions(grid, x, y)
+    return possible_tiles(connected_directions, blocked_directions)
+
+
+def tile_fits_neighbors(possibilities, x, y, tile):
+    """Return whether a tile shape is compatible with its neighboring possibilities."""
+    connections = TILE_TO_CONNECTED[tile]
+    neighbors = (
+        (x, y - 1, CONNECTED_UP, CONNECTED_DOWN),
+        (x, y + 1, CONNECTED_DOWN, CONNECTED_UP),
+        (x - 1, y, CONNECTED_LEFT, CONNECTED_RIGHT),
+        (x + 1, y, CONNECTED_RIGHT, CONNECTED_LEFT),
+    )
+
+    for nx, ny, direction, opposite in neighbors:
+        neighbor_tiles = possibilities[nx, ny]
+        connects = bool(connections & direction)
+        if all(
+            bool(TILE_TO_CONNECTED.get(neighbor, 0) & opposite) != connects
+            for neighbor in neighbor_tiles
+        ):
+            return False
+    return True
+
+
+def constrain_damaged_tiles(grid, possibilities):
+    """Remove damaged-tile possibilities that conflict with neighboring tiles."""
+    changed = False
+    for y, x in itertools.product(range(grid.height()), range(grid.width())):
+        if grid[x, y] != DAMAGED:
+            continue
+
+        remaining = {
+            tile
+            for tile in possibilities[x, y]
+            if tile_fits_neighbors(possibilities, x, y, tile)
+        }
+        if remaining != possibilities[x, y]:
+            possibilities[x, y] = remaining
+            changed = True
+    return changed
+
+
 def repair_traces(grid):
-    """
-    Perform the full repair scan on the grid until no more updates are
-    possible.
-    We should end with a single continuous loop of repaired traces, with no
-    damaged tiles remaining.
-    """
-    # Perform the initial part 1 repair scans in preparation for part 2.
-    while do_repair_scan(grid):
-        pass
-    # Now look for the part 2 repair opportunities, until all damaged tiles
-    # are addressed and a single continuous loop of repaired traces is formed.
+    """Repair all traces, requiring one closed circuit through every tile."""
+    directions = (
+        (0, -1, CONNECTED_UP, CONNECTED_DOWN),
+        (0, 1, CONNECTED_DOWN, CONNECTED_UP),
+        (-1, 0, CONNECTED_LEFT, CONNECTED_RIGHT),
+        (1, 0, CONNECTED_RIGHT, CONNECTED_LEFT),
+    )
+    # Each domain is a bitset of tile shapes; supports maps a direction to
+    # the shapes that connect in that direction.
+    tiles = tuple(TILE_TO_CONNECTED)
+    all_tiles = (1 << len(tiles)) - 1
+    supports = {
+        direction: sum(
+            1 << i
+            for i, tile in enumerate(tiles)
+            if TILE_TO_CONNECTED[tile] & direction
+        )
+        for _, _, direction, _ in directions
+    }
+    positions = [
+        (x, y)
+        for y, x in itertools.product(range(grid.height()), range(grid.width()))
+        if grid[x, y] != OBSTRUCTION
+    ]
+    if not positions:
+        raise ValueError("The board contains no traces")
+    indices = {position: i for i, position in enumerate(positions)}
+    neighbors = [
+        [indices.get((x + dx, y + dy)) for dx, dy, _, _ in directions]
+        for x, y in positions
+    ]
+    domains = []
+    for (x, y), adjacent in zip(positions, neighbors):
+        tile = grid[x, y]
+        if tile == DAMAGED:
+            domain = all_tiles
+        elif tile in TILE_TO_CONNECTED:
+            domain = 1 << tiles.index(tile)
+        else:
+            raise ValueError(f"Unknown tile {tile!r} at {(x, y)}")
+        for neighbor, (_, _, direction, _) in zip(adjacent, directions):
+            if neighbor is None:
+                domain &= ~supports[direction]
+        domains.append(domain)
+
+    # Track forced edges with a rollbackable union-find for backtracking.
+    parent = list(range(len(positions)))
+    sizes = [1] * len(positions)
+    connected_edges = set()
+    changes = []
+    unresolved = {i for i, domain in enumerate(domains) if domain.bit_count() > 1}
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+
+    def set_domain(i, domain, queue):
+        if domain == domains[i]:
+            return bool(domain)
+        changes.append(("domain", i, domains[i]))
+        domains[i] = domain
+        if domain.bit_count() > 1:
+            unresolved.add(i)
+        else:
+            unresolved.discard(i)
+        queue.append(i)
+        return bool(domain)
+
+    def propagate(queue):
+        while queue:
+            i = queue.popleft()
+            domain = domains[i]
+            if not domain:
+                return False
+            for neighbor, (_, _, direction, opposite) in zip(neighbors[i], directions):
+                if neighbor is None:
+                    continue
+                can_connect = bool(domain & supports[direction])
+                can_disconnect = bool(domain & (all_tiles ^ supports[direction]))
+                allowed = 0
+                if can_connect:
+                    allowed |= supports[opposite]
+                if can_disconnect:
+                    allowed |= all_tiles ^ supports[opposite]
+                if not set_domain(neighbor, domains[neighbor] & allowed, queue):
+                    return False
+                if can_connect and not can_disconnect:
+                    edge = (min(i, neighbor), max(i, neighbor))
+                    if edge in connected_edges:
+                        continue
+                    a, b = root(i), root(neighbor)
+                    if a == b and sizes[a] != len(positions):
+                        return False
+                    connected_edges.add(edge)
+                    if a == b:
+                        changes.append(("cycle", edge))
+                    else:
+                        if sizes[a] < sizes[b]:
+                            a, b = b, a
+                        changes.append(("edge", edge, a, b, sizes[a]))
+                        parent[b] = a
+                        sizes[a] += sizes[b]
+        return True
+
+    def undo(checkpoint):
+        while len(changes) > checkpoint:
+            change = changes.pop()
+            if change[0] == "domain":
+                _, i, old = change
+                domains[i] = old
+                if old.bit_count() > 1:
+                    unresolved.add(i)
+                else:
+                    unresolved.discard(i)
+            elif change[0] == "cycle":
+                connected_edges.remove(change[1])
+            else:
+                _, edge, a, b, old_size = change
+                connected_edges.remove(edge)
+                parent[b] = b
+                sizes[a] = old_size
+
+    if not propagate(deque(range(len(positions)))):
+        raise ValueError("The board cannot form a single circuit")
+
+    choices = []
+    while unresolved:
+        i = min(unresolved, key=lambda j: (domains[j].bit_count(), j))
+        choices.append((len(changes), i, domains[i]))
+        while choices:
+            checkpoint, i, remaining = choices.pop()
+            undo(checkpoint)
+            if not remaining:
+                continue
+            tile = remaining & -remaining
+            choices.append((checkpoint, i, remaining ^ tile))
+            queue = deque()
+            if set_domain(i, tile, queue) and propagate(queue):
+                break
+        else:
+            raise ValueError("The board cannot form a single circuit")
+
+    if sizes[root(0)] != len(positions):
+        raise ValueError("The board cannot form a single circuit")
+    for (x, y), domain in zip(positions, domains):
+        grid[x, y] = tiles[domain.bit_length() - 1]
 
 
-def part1(lines: str) -> int:
+def part1(lines: str | list[str]) -> int:
     """
     The Elves don't actually need a shipment of anything from this ice
     cream parlor. They just wanted to stop for ice cream.
@@ -535,4 +739,22 @@ def main():
 if __name__ == "__main__":
     main()
     # --
+    # --------------------------------------------------------------------------------
+    #  LAP -> 0.000233        |        0.000233 <- ELAPSED
+    # --------------------------------------------------------------------------------
+    #  Part setup : len(lines)=140 ...
+    # --------------------------------------------------------------------------------
     #
+    #
+    # --------------------------------------------------------------------------------
+    #  LAP -> 0.190342        |        0.190574 <- ELAPSED
+    # --------------------------------------------------------------------------------
+    #  Part 1   : 8019015902
+    # --------------------------------------------------------------------------------
+    #
+    #
+    # --------------------------------------------------------------------------------
+    #  LAP -> 0.201702        |        0.392276 <- ELAPSED
+    # --------------------------------------------------------------------------------
+    #  Part 2   : 8736912679
+    # --------------------------------------------------------------------------------
