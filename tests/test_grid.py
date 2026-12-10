@@ -1,5 +1,6 @@
 import pytest
 from aoc.grid import Grid
+from types import SimpleNamespace
 
 
 @pytest.mark.parametrize(
@@ -198,3 +199,126 @@ def test_grid_next_location(location, wrap, expected):
 
     # Assert
     assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("grid_values", "value", "expected"),
+    [
+        pytest.param(
+            {(0, 0): "#", (1, 0): ".", (0, 1): "#"},
+            "#",
+            [(0, 0), (0, 1)],
+            id="finds-multiple-matching-values",
+        ),
+        pytest.param(
+            {(0, 0): "F", (1, 0): "-", (2, 0): "7"},
+            "-",
+            [(1, 0)],
+            id="finds-single-matching-value",
+        ),
+        pytest.param(
+            {(0, 0): 1, (1, 0): 2, (2, 0): 1},
+            1,
+            [(0, 0), (2, 0)],
+            id="finds-integer-values",
+        ),
+        pytest.param(
+            {(0, 0): None, (1, 0): "value", (2, 0): None},
+            None,
+            [(0, 0), (2, 0)],
+            id="finds-none-values",
+        ),
+    ],
+)
+def test_find_all_happy_paths(grid_values, value, expected):
+
+    # Arrange
+    grid = SimpleNamespace(grid=grid_values)
+
+    # Act
+    result = Grid.find_all(grid, value)
+
+    # Assert
+    assert result == expected
+
+
+@pytest.mark.parametrize(
+    ("grid_values", "value", "expected"),
+    [
+        pytest.param(
+            {},
+            "#",
+            [],
+            id="empty-grid-returns-empty-list",
+        ),
+        pytest.param(
+            {(0, 0): ".", (1, 0): "|"},
+            "#",
+            [],
+            id="missing-value-returns-empty-list",
+        ),
+        pytest.param(
+            {(0, 0): "#"},
+            "#",
+            [(0, 0)],
+            id="single-cell-grid",
+        ),
+        pytest.param(
+            {(-2, 4): "target", (100, -3): "other", (7, 8): "target"},
+            "target",
+            [(-2, 4), (7, 8)],
+            id="supports-negative-and-large-coordinates",
+        ),
+        pytest.param(
+            {(0, 0): ["a"], (1, 0): ["a"], (2, 0): ["b"]},
+            ["a"],
+            [(0, 0), (1, 0)],
+            id="uses-value-equality-for-unhashable-values",
+        ),
+    ],
+)
+def test_find_all_edge_cases(grid_values, value, expected):
+
+    # Arrange
+    grid = SimpleNamespace(grid=grid_values)
+
+    # Act
+    result = Grid.find_all(grid, value)
+
+    # Assert
+    assert result == expected
+
+
+class RaisingEquality:
+    def __eq__(self, other):
+        raise RuntimeError("comparison failed")
+
+
+@pytest.mark.parametrize(
+    ("grid", "value", "exception"),
+    [
+        pytest.param(
+            SimpleNamespace(grid=None),
+            "#",
+            TypeError,
+            id="none-grid-storage",
+        ),
+        pytest.param(
+            SimpleNamespace(grid=[("#", (0, 0))]),
+            "#",
+            AttributeError,
+            id="grid-storage-without-items",
+        ),
+        pytest.param(
+            SimpleNamespace(grid={(0, 0): RaisingEquality()}),
+            "#",
+            RuntimeError,
+            id="value-comparison-raises-error",
+        ),
+    ],
+)
+def test_find_all_error_cases(grid, value, exception):
+
+    # Act
+    with pytest.raises(exception):
+        Grid.find_all(grid, value)

@@ -344,6 +344,21 @@ class Grid:
                 new_grid.set(self[x, y], (y, x))
         return new_grid
 
+    def find_all(self, value):
+        """
+        Finds all coordinates in the grid that contain the specified value.
+
+        Args:
+            value: The value to search for in the grid.
+
+        Returns:
+            list[tuple[int, int]]: A list of coordinates where the value is
+            found.
+        """
+        if self.grid is None:
+            raise TypeError("Grid is empty")
+        return [(x, y) for (x, y), v in self.grid.items() if v == value]
+
     def __str__(self):
         rep = ""
         for y in range(self.axis_min(1), self.axis_max(1) + 1):
